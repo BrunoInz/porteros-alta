@@ -133,6 +133,8 @@ const ES_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 function modoBluetooth() {
+  // Brave puede tener navigator.bluetooth y aun así no conectar: el aviso va siempre.
+  if (navigator.brave && !ES_IOS) modoBrave();
   if (!navigator.bluetooth) {
     aviso('Sin conexión con el registro por internet.', 'mal');
     $('sinbt').hidden = false;
@@ -140,8 +142,6 @@ function modoBluetooth() {
       $('sinbt-texto').textContent = 'Para registrarte desde el iPhone hace falta la app gratuita Bluefy ' +
         '(Safari no puede usar el Bluetooth). Tocá el botón y la página se abre ahí.';
       $('bluefy').hidden = false;
-    } else if (navigator.brave) {
-      modoBrave();
     }
     return;
   }
@@ -156,8 +156,9 @@ function modoBluetooth() {
 const FLAG_BRAVE = 'brave://flags/#brave-web-bluetooth-api';
 
 function modoBrave() {
+  $('sinbt').hidden = false;
   $('sinbt-texto').textContent = 'Brave tiene el Bluetooth apagado para las páginas. ' +
-    'Tocá «Abrir en Chrome» o activalo en Brave.';
+    'Si no conecta, tocá «Abrir en Chrome» o activalo en Brave.';
   $('chrome').href = 'intent://' + location.href.replace(/^https?:\/\//, '') +
     '#Intent;scheme=https;package=com.android.chrome;end';
   $('chrome').hidden = false;
