@@ -34,10 +34,17 @@
  <a class="boton azul" id="instalar" hidden
     href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055">Instalar Bluefy (gratis)</a>
  <div id="instalar-paso" hidden><small>Cuando termine de instalarse, volvé acá y tocá «Abrir en Bluefy».</small></div>
- <a class="boton" id="chrome" hidden>Abrir en Chrome</a>
- <button class="boton azul" id="flag" type="button" hidden>Copiar dirección para activarlo en Brave</button>
- <div id="flag-paso" hidden><small>Pegala en la barra de direcciones de Brave, poné «Web Bluetooth API» en
- <b>Enabled</b>, tocá <b>Relaunch</b> y volvé a abrir el QR.</small></div>
+ <ol id="flag-pasos" hidden>
+  <li>Tocá «Copiar dirección».</li>
+  <li>Pegala en la barra de direcciones de Brave y entrá.</li>
+  <li>En «Web Bluetooth API» elegí <b>Enabled</b> y tocá <b>Relaunch</b>.</li>
+  <li>Volvé a abrir el QR. Se hace una sola vez.</li>
+ </ol>
+ <button class="boton" id="flag" type="button" hidden>Copiar dirección</button>
+ <div id="flag-copiada" class="bien" hidden>Dirección copiada: pegala en la barra de Brave.</div>
+ <a class="boton" id="navegador" hidden>Abrir en el navegador</a>
+ <a class="boton azul" id="chrome" hidden>Abrir en Chrome</a>
+ <a class="boton azul" id="samsung" hidden>Abrir en Samsung Internet</a>
  <button class="boton azul" id="copiar" type="button">Copiar link</button>
  <div id="copiado" class="bien" hidden>Link copiado.</div>
 </div>
@@ -132,43 +139,71 @@ async function iniciar() {
 const ES_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-function modoBluetooth() {
-  // Brave puede tener navigator.bluetooth y aun así no conectar: el aviso va siempre.
-  if (navigator.brave && !ES_IOS) modoBrave();
-  if (!navigator.bluetooth) {
-    aviso('Sin conexión con el registro por internet.', 'mal');
-    $('sinbt').hidden = false;
-    if (ES_IOS) {
-      $('sinbt-texto').textContent = 'Para registrarte desde el iPhone hace falta la app gratuita Bluefy ' +
-        '(Safari no puede usar el Bluetooth). Tocá el botón y la página se abre ahí.';
-      $('bluefy').hidden = false;
-    }
-    return;
+// Qué navegador es, para decir qué hacer sin mandar a otro si no hace falta.
+// - Brave: tiene navigator.bluetooth pero apagado por privacidad ("globally disabled") hasta
+//   activar brave://flags/#brave-web-bluetooth-api. Una página no puede abrir brave://.
+// - Apps (WhatsApp, Instagram, Gmail...) abren el link en un WebView: sin Web Bluetooth.
+// - Firefox: no tiene Web Bluetooth. Chrome, Samsung Internet, Edge, Opera, Vivaldi: sí.
+// - iPhone: ningún navegador; solo Bluefy.
+const UA = navigator.userAgent;
+const ES_WEBVIEW = !ES_IOS && /; wv\)|FBAN|FBAV|Instagram/.test(UA);
+const ES_BRAVE = !ES_IOS && !!navigator.brave;
+const ES_SAMSUNG = /SM-[A-Z0-9]/.test(UA) && !/SamsungBrowser/.test(UA);  // Samsung con otro navegador
+const FLAG_BRAVE = 'brave://flags/#brave-web-bluetooth-api';
+
+function intentA(paquete) {
+  return 'intent://' + location.href.replace(/^https?:\/\//, '') + '#Intent;scheme=https;' +
+    (paquete ? 'package=' + paquete + ';' : '') + 'end';
+}
+
+function mostrarGuia(texto, botones) {
+  $('sinbt').hidden = false;
+  $('sinbt-texto').textContent = texto;
+  for (const id of botones) $(id).hidden = false;
+}
+
+// Devuelve true si este navegador no puede seguir (no hay que mostrar los pasos).
+function guiaNavegador() {
+  if (ES_IOS && !navigator.bluetooth) {
+    mostrarGuia('Para registrarte desde el iPhone hace falta la app gratuita Bluefy ' +
+      '(los navegadores del iPhone no pueden usar el Bluetooth). Tocá el botón y la página se abre ahí.', ['bluefy']);
+    return true;
   }
+  if (ES_WEBVIEW) {
+    mostrarGuia('Abriste el link dentro de una app, y ahí no anda el Bluetooth. ' +
+      'Abrilo en el navegador del celular.', ['navegador', 'chrome']);
+    return true;
+  }
+  if (ES_BRAVE) {
+    guiaBrave('Brave trae el Bluetooth de las páginas apagado. Si ya lo activaste, seguí abajo. ' +
+      'Si no, activalo una vez:');
+    return false;
+  }
+  if (!navigator.bluetooth) {
+    mostrarGuia('Este navegador no puede usar el Bluetooth. Abrí el link en Chrome' +
+      (ES_SAMSUNG ? ' o en Samsung Internet.' : '.'), ES_SAMSUNG ? ['chrome', 'samsung'] : ['chrome']);
+    return true;
+  }
+  return false;
+}
+
+function guiaBrave(texto) {
+  mostrarGuia(texto, ['flag-pasos', 'flag', 'chrome']);
+  $('chrome').textContent = 'O abrir en Chrome';
+}
+
+function modoBluetooth() {
+  if (guiaNavegador()) return aviso('Sin conexión con el registro por internet.', 'mal');
   aviso('Sin conexión con el registro por internet. Te registrás por Bluetooth: ' +
         'prendé el Bluetooth (y en Android la ubicación) y quedate cerca de la pantalla del departamento.');
   $('pasos').hidden = false;
   refrescar();
 }
 
-// Brave trae Web Bluetooth apagado y una página no puede abrir brave://flags: se ofrece
-// saltar a Chrome (intent de Android) o copiar la dirección del flag.
-const FLAG_BRAVE = 'brave://flags/#brave-web-bluetooth-api';
-
-function modoBrave() {
-  $('sinbt').hidden = false;
-  $('sinbt-texto').textContent = 'Brave tiene el Bluetooth apagado para las páginas. ' +
-    'Si no conecta, tocá «Abrir en Chrome» o activalo en Brave.';
-  $('chrome').href = 'intent://' + location.href.replace(/^https?:\/\//, '') +
-    '#Intent;scheme=https;package=com.android.chrome;end';
-  $('chrome').hidden = false;
-  $('flag').hidden = false;
-}
-
 async function copiarFlag() {
   try {
     await navigator.clipboard.writeText(FLAG_BRAVE);
-    $('flag-paso').hidden = false;
+    $('flag-copiada').hidden = false;
   } catch (e) {
     aviso('No se pudo copiar. Escribí ' + FLAG_BRAVE + ' en la barra de direcciones.', 'mal');
   }
@@ -409,6 +444,20 @@ async function enviarFotos(gatt) {
   }
 }
 
+// Brave apagado contesta "Web Bluetooth API globally disabled." (a veces como NotFoundError,
+// igual que cuando la persona cierra la lista sin elegir).
+function mensajeBuscar(e) {
+  const apagado = /globally disabled|disabled/i.test(e.message) || (ES_BRAVE && !/cancel/i.test(e.message));
+  if (apagado) {
+    if (ES_BRAVE) guiaBrave('Brave tiene el Bluetooth de las páginas apagado. Activalo una vez:');
+    else mostrarGuia('Este navegador tiene el Bluetooth de las páginas apagado. Abrí el link en Chrome.', ['chrome']);
+    $('sinbt').scrollIntoView({behavior: 'smooth'});
+    return 'El navegador no deja usar el Bluetooth (mirá arriba cómo activarlo).';
+  }
+  if (e.name === 'NotFoundError') return 'No se eligió la pantalla. Tocá Registrarme de nuevo y elegí la que dice Portero.';
+  return 'No se pudo usar el Bluetooth. Revisá que esté prendido y probá de nuevo.';
+}
+
 async function registrar() {
   const boton = $('enviar');
   boton.disabled = true;
@@ -420,9 +469,7 @@ async function registrar() {
       optionalServices: [SVC],
     });
   } catch (e) {
-    aviso(e.name === 'NotFoundError'
-      ? 'No se eligió la pantalla. Tocá Registrarme de nuevo y elegí la que dice Portero.'
-      : 'No se pudo usar el Bluetooth. Revisá que esté prendido y probá de nuevo.', 'mal');
+    aviso(mensajeBuscar(e), 'mal');
     return reiniciarBoton();
   }
 
@@ -472,6 +519,9 @@ $('enviar').onclick = registrar;
 $('copiar').onclick = copiarLink;
 $('bluefy').onclick = abrirBluefy;
 $('flag').onclick = copiarFlag;
+$('navegador').href = intentA('');
+$('chrome').href = intentA('com.android.chrome');
+$('samsung').href = intentA('com.sec.android.app.sbrowser');
 
 iniciar();
 </script>
