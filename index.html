@@ -34,6 +34,10 @@
  <a class="boton azul" id="instalar" hidden
     href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055">Instalar Bluefy (gratis)</a>
  <div id="instalar-paso" hidden><small>Cuando termine de instalarse, volvé acá y tocá «Abrir en Bluefy».</small></div>
+ <a class="boton" id="chrome" hidden>Abrir en Chrome</a>
+ <button class="boton azul" id="flag" type="button" hidden>Copiar dirección para activarlo en Brave</button>
+ <div id="flag-paso" hidden><small>Pegala en la barra de direcciones de Brave, poné «Web Bluetooth API» en
+ <b>Enabled</b>, tocá <b>Relaunch</b> y volvé a abrir el QR.</small></div>
  <button class="boton azul" id="copiar" type="button">Copiar link</button>
  <div id="copiado" class="bien" hidden>Link copiado.</div>
 </div>
@@ -136,6 +140,8 @@ function modoBluetooth() {
       $('sinbt-texto').textContent = 'Para registrarte desde el iPhone hace falta la app gratuita Bluefy ' +
         '(Safari no puede usar el Bluetooth). Tocá el botón y la página se abre ahí.';
       $('bluefy').hidden = false;
+    } else if (navigator.brave) {
+      modoBrave();
     }
     return;
   }
@@ -143,6 +149,28 @@ function modoBluetooth() {
         'prendé el Bluetooth (y en Android la ubicación) y quedate cerca de la pantalla del departamento.');
   $('pasos').hidden = false;
   refrescar();
+}
+
+// Brave trae Web Bluetooth apagado y una página no puede abrir brave://flags: se ofrece
+// saltar a Chrome (intent de Android) o copiar la dirección del flag.
+const FLAG_BRAVE = 'brave://flags/#brave-web-bluetooth-api';
+
+function modoBrave() {
+  $('sinbt-texto').textContent = 'Brave tiene el Bluetooth apagado para las páginas. ' +
+    'Tocá «Abrir en Chrome» o activalo en Brave.';
+  $('chrome').href = 'intent://' + location.href.replace(/^https?:\/\//, '') +
+    '#Intent;scheme=https;package=com.android.chrome;end';
+  $('chrome').hidden = false;
+  $('flag').hidden = false;
+}
+
+async function copiarFlag() {
+  try {
+    await navigator.clipboard.writeText(FLAG_BRAVE);
+    $('flag-paso').hidden = false;
+  } catch (e) {
+    aviso('No se pudo copiar. Escribí ' + FLAG_BRAVE + ' en la barra de direcciones.', 'mal');
+  }
 }
 
 // Safari no deja saber si una app está instalada: si a los 2 s seguimos acá, no abrió.
@@ -442,6 +470,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) cerra
 $('enviar').onclick = registrar;
 $('copiar').onclick = copiarLink;
 $('bluefy').onclick = abrirBluefy;
+$('flag').onclick = copiarFlag;
 
 iniciar();
 </script>
